@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-rsicQSnELz5g16MTDX8x0g0sF9nVnMmC3/JeXGruz1U='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; connect-src https://script.google.com https://script.googleusercontent.com; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
+<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FAW8jQTwWheh8VP4nQZkEDINbQ0gORDO62NKVBYCmoI='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; connect-src https://script.google.com https://script.googleusercontent.com; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
 /* polish */
 .lhint:empty{display:none}
 .ijp-main .n{color:var(--ink)}
@@ -785,7 +785,7 @@ function openPdf(kind,id,title){
     var bin=atob(r.base64), arr=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
     var url=URL.createObjectURL(new Blob([arr],{type:'application/pdf'}));
     modal('<h4>'+esc(title)+'</h4><iframe src="'+url+'" style="width:100%;height:65vh;border:1px solid var(--line);border-radius:8px"></iframe>'+
-      '<div class="row" style="margin-top:12px"><a class="btn sec" href="'+url+'" target="_blank" rel="noopener" style="text-decoration:none">Open in new tab</a><button class="btn" id="mCancel">Close</button></div>',function(){ $('mCancel').onclick=closeModal; });
+      '<div class="row" style="margin-top:12px"><a class="btn" href="'+url+'" download="'+esc(title)+'.pdf" style="text-decoration:none">Download PDF</a><a class="btn sec" href="'+url+'" target="_blank" rel="noopener" style="text-decoration:none">Open in new tab</a><button class="btn" id="mCancel">Close</button></div>',function(){ $('mCancel').onclick=closeModal; });
   }).catch(function(){ toast('Could not reach the server.'); closeModal(); });
 }
 
@@ -1404,7 +1404,7 @@ function deriveRoles(){
 if(LIVE) EMPLOYEE_MASTER.length = 0;   // real master stays server-side
 var SLA_HOURS = 48; // T+2, same SLA as the previous Complaints module
 var TICKET_CATEGORIES = [
-  {v:'Payroll & Salary', posh:false},
+  {v:'Payroll & Salary', posh:false}, {v:'Attendance'},
   {v:'Grievance', posh:false},
   {v:'Hygiene', posh:false},
   {v:'Manager Issues', posh:false},
@@ -1458,7 +1458,7 @@ function liveSave(){
     if(String(t.id).indexOf('NEW-')===0 || SNAP[t.id]===JSON.stringify(t)) return;
     SNAP[t.id]=JSON.stringify(t);
     api({action:'saveTicket', session:session(), ticket:wire(t)}).then(function(r){
-      if(r.ok){ var i=TICKETS.indexOf(t); if(i>-1) TICKETS[i]=r.ticket; SNAP[r.ticket.id]=JSON.stringify(r.ticket); render(); }
+      if(r.ok){ if(r.assignedName) PEOPLE[r.ticket.assignedTo]=PEOPLE[r.ticket.assignedTo]||{'Employee Code':r.ticket.assignedTo,'Employee Name':r.assignedName}; var i=TICKETS.indexOf(t); if(i>-1) TICKETS[i]=r.ticket; SNAP[r.ticket.id]=JSON.stringify(r.ticket); render(); }
       else if(!r.auth){ toast(r.error||'Could not save that change.'); boot().then(render).catch(function(){}); }
     }).catch(function(){ toast('Could not reach the server. Your change was not saved.'); });
   });
@@ -1496,8 +1496,9 @@ function pill(t){
 function myCode(){ return me['Employee Code']; }
 function myOpen(){ return TICKETS.filter(function(t){return t.raisedBy===myCode() && t.status!=='Closed';}); }
 function myHistory(){ return TICKETS.filter(function(t){return t.raisedBy===myCode() && t.status==='Closed';}); }
-function hrPending(){ return TICKETS.filter(function(t){ return t.status!=='Closed' && (me['Role']==='hrhead' || t.assignedTo===myCode()); }); }
-function hrClosed(){ return TICKETS.filter(function(t){ return t.status==='Closed' && (me['Role']==='hrhead' || t.assignedTo===myCode() || t.events.some(function(e){return e.by===myCode();})); }); }
+function hrPending(){ return TICKETS.filter(function(t){ return t.status!=='Closed' && (me['Role']==='hrhead' || t.assignedTo===myCode() || t.hrOwner===myCode()); }); }
+function assignedToMe(){ return TICKETS.filter(function(t){ return t.assignedTo===myCode() && t.raisedBy!==myCode() && t.status!=='Closed'; }); }
+function hrClosed(){ return TICKETS.filter(function(t){ return t.status==='Closed' && (me['Role']==='hrhead' || t.assignedTo===myCode() || t.hrOwner===myCode() || t.events.some(function(e){return e.by===myCode();})); }); }
 function byNewest(a,b){ return (b.closedAt||b.createdAt)-(a.closedAt||a.createdAt); }
 
 // ---- app start / stop ----
@@ -1552,7 +1553,7 @@ function render(){
 
 /* ===================== REFER A CANDIDATE ===================== */
 var ICON_REF = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.4-3 2.7-4.8 5.5-4.8s5.1 1.8 5.5 4.8"/><path d="M17.5 8v5M15 10.5h5"/></svg>';
-var REF_BRANDS = ['Curefoods India','Cakezone Foodtech','Rolls on Wheels','Other'];
+var REF_BRANDS = ['Curefoods India Limited','Krispy Kreme','OLIO Pizza','Sharief Bhai','Frozen Bottle','Millet Express','Nomad Pizza','EatFit','CakeZone'];
 function refPill(st){ return '<span class="pill '+(st==='Approved'?'closed':st==='Rejected'?'over':'open')+'">'+(st==='Pending'?'Awaiting approval':esc(st))+'</span>'; }
 function refDay(t){ return t ? new Date(t).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}) : ''; }
 function referralHTML(){
@@ -1563,6 +1564,8 @@ function referralHTML(){
     '<div class="f"><label for="rfLoc">Location</label><input id="rfLoc" maxlength="80" autocomplete="off" placeholder="City or kitchen"></div>'+
     '<div class="f"><label for="rfBrand">Brand</label><select id="rfBrand"><option value="">Select a brand</option>'+REF_BRANDS.map(function(b){ return '<option>'+esc(b)+'</option>'; }).join('')+'</select></div>'+
     '<div class="f"><label for="rfDes">Designation</label><input id="rfDes" maxlength="80" autocomplete="off" placeholder="Role the candidate is suited for"></div>'+
+    '<div class="f"><label for="rfAad">Candidate Aadhaar number (optional)</label><input id="rfAad" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="12 digits"><span class="help">For HR to check whether the candidate has worked with us before. Only HR sees the full number.</span></div>'+
+    '<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-bottom:10px"><input id="rfOk" type="checkbox"> <span>The candidate has agreed to share their Aadhaar number for this check.</span></label>'+
     '<p class="lerror" id="rfErr"></p><button class="btn" id="rfSubmit">Submit referral</button></div>'+
     '<div id="refLists"><div class="empty">Loading…</div></div>';
 }
@@ -1571,7 +1574,7 @@ function refListsHTML(){
   var pend = d.toApprove.filter(function(x){ return x.status==='Pending'; });
   if(d.toApprove.length) h += '<h3 style="margin:22px 0 8px;font-size:14px">Awaiting your approval'+(pend.length?' ('+pend.length+')':'')+'</h3><div class="ijp-apps">'+d.toApprove.map(function(x){
     return '<div class="trow" style="cursor:default"><div><div class="id">'+esc(x.name)+'</div><div class="cat">'+esc(x.designation)+' · '+esc(x.brand)+' · '+esc(x.location)+'</div></div>'+refPill(x.status)+
-      '<div class="meta">Referred by '+esc(x.by)+' · '+esc(x.phone)+' · '+refDay(x.at)+'</div>'+
+      '<div class="meta">Referred by '+esc(x.by)+' · '+esc(x.phone)+(x.aadhaar?' · Aadhaar '+esc(x.aadhaar):'')+' · '+refDay(x.at)+'</div>'+
       (x.status==='Pending' ? '<div style="grid-column:1/-1;display:flex;gap:8px;margin-top:8px"><button class="btn" data-rf-do="approve" data-rf-id="'+esc(x.id)+'">Approve</button><button class="btn sec" data-rf-do="reject" data-rf-id="'+esc(x.id)+'">Reject</button></div>' : '')+'</div>'; }).join('')+'</div>';
   h += '<h3 style="margin:22px 0 8px;font-size:14px">My referrals</h3>'+(d.mine.length ? '<div class="ijp-apps">'+d.mine.slice().sort(function(a,b){ return b.at-a.at; }).map(function(x){
     return '<div class="trow" style="cursor:default"><div><div class="id">'+esc(x.name)+'</div><div class="cat">'+esc(x.designation)+' · '+esc(x.brand)+' · '+esc(x.location)+'</div></div>'+refPill(x.status)+
@@ -1596,16 +1599,18 @@ function bindRefLists(){
 function bindReferral(){
   $('rfSubmit').onclick=function(){
     err('rfErr'); var b=$('rfSubmit');
-    var v={name:$('rfName').value.trim(), phone:$('rfPhone').value.trim(), location:$('rfLoc').value.trim(), brand:$('rfBrand').value, designation:$('rfDes').value.trim()};
+    var v={name:$('rfName').value.trim(), phone:$('rfPhone').value.trim(), location:$('rfLoc').value.trim(), brand:$('rfBrand').value, designation:$('rfDes').value.trim(), aadhaar:$('rfAad').value.replace(/[\s-]/g,''), consent:$('rfOk').checked};
     if(v.name.length<2) return err('rfErr','Enter the candidate’s name.');
     if(!/^(\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}$/.test(v.phone)) return err('rfErr','Enter a valid 10-digit mobile number.');
     if(v.location.length<2) return err('rfErr','Enter the location.');
     if(!v.brand) return err('rfErr','Select a brand.');
     if(v.designation.length<2) return err('rfErr','Enter the designation.');
+    if(v.aadhaar && !/^\d{12}$/.test(v.aadhaar)) return err('rfErr','Aadhaar number must be 12 digits.');
+    if(v.aadhaar && !v.consent) return err('rfErr','Tick the box to confirm the candidate agreed to share their Aadhaar number.');
     busy(b,true,'Submitting…');
     api({action:'submitReferral', session:session(), referral:v}).then(function(r){
       if(!r.ok) return err('rfErr', r.error||'Could not submit the referral.');
-      ['rfName','rfPhone','rfLoc','rfDes'].forEach(function(i){ $(i).value=''; }); $('rfBrand').value='';
+      ['rfName','rfPhone','rfLoc','rfDes','rfAad'].forEach(function(i){ $(i).value=''; }); $('rfOk').checked=false; $('rfBrand').value='';
       toast('Referral submitted. Your HR partner and L1 manager have been emailed.'); refLoad();
     }).catch(function(){ err('rfErr','Network problem. Please try again.'); }).then(function(){ busy(b,false,'Submit referral'); });
   };
@@ -1692,7 +1697,7 @@ function rpWho(code, i){ var w=(ui.who||{})[code], v=w&&w[i]; if(!v) return ''; 
 function rpManagers(t){
   var now=Date.now(), H=3600000, SLA=SLA_HOURS*H, m={};
   t.forEach(function(x){
-    var k=x.assignedTo||'', o=m[k]||(m[k]={n:0,closed:0,time:0,inSla:0,late:0}); o.n++;
+    var k=x.hrOwner||x.assignedTo||'', o=m[k]||(m[k]={n:0,closed:0,time:0,inSla:0,late:0}); o.n++;
     if(x.status==='Closed'&&x.closedAt){ o.closed++; o.time+=x.closedAt-x.createdAt; if(x.closedAt-x.createdAt<=SLA) o.inSla++; }
     else if(now-x.createdAt>SLA) o.late++;
   });
@@ -1796,7 +1801,7 @@ function homeHTML(){
 function tabsFor(){
   return isHR(me)
     ? [['raise','Raise Ticket',null],['pending','Pending Actions',hrPending().length],['closed','Closed Tickets',hrClosed().length]]
-    : [['raise','Raise Ticket',null],['open','Open Tickets',myOpen().length],['history','Ticket History',myHistory().length]];
+    : [['raise','Raise Ticket',null],['open','Open Tickets',myOpen().length],['history','Ticket History',myHistory().length]].concat(assignedToMe().length?[['assigned','Assigned to Me',assignedToMe().length]]:[]);
 }
 
 function helpdeskHTML(){
@@ -1805,6 +1810,7 @@ function helpdeskHTML(){
   h += '<div class="tabs">'+tabs.map(function(t){ return '<button class="tab'+(t[0]===ui.tab?' active':'')+'" data-tab="'+t[0]+'">'+t[1]+(t[2]!=null?'<span class="n">'+t[2]+'</span>':'')+'</button>'; }).join('')+'</div>';
   if(ui.tab==='raise') h += raiseHTML();
   else if(ui.tab==='open') h += listHTML(myOpen().sort(byNewest),'You have no open tickets.',false);
+  else if(ui.tab==='assigned') h += listHTML(assignedToMe().sort(byNewest),'Nothing assigned to you.',true);
   else if(ui.tab==='history') h += listHTML(myHistory().sort(byNewest),'No closed tickets yet.',false);
   else if(ui.tab==='pending') h += toolbarHTML(true) + '<div id="listWrap">'+listHTML(hrPending().sort(function(a,b){return a.createdAt-b.createdAt;}),'Nothing pending — all caught up.',true)+'</div>';
   else if(ui.tab==='closed') h += toolbarHTML(false) + '<div id="listWrap">'+listHTML(hrClosed().sort(byNewest),'No closed tickets yet.',true)+'</div>';
@@ -1820,7 +1826,7 @@ function listHTML(list, emptyMsg, showRaiser){
   if(!list.length) return '<div class="empty">'+emptyMsg+'</div>';
   return '<div class="tlist">'+list.map(function(t){
     var meta = showRaiser
-      ? esc(nameOf(t.raisedBy))+' ('+esc(t.raisedBy)+') · '+fmtDay(t.createdAt)+(me['Role']==='hrhead'?' · with '+esc(nameOf(t.assignedTo)):'')
+      ? esc(nameOf(t.raisedBy))+' ('+esc(t.raisedBy)+') · '+fmtDay(t.createdAt)+(me['Role']==='hrhead'||t.assignedTo!==myCode()?' · with '+esc(nameOf(t.assignedTo)):'')
       : 'Raised '+fmtDay(t.createdAt)+' · '+(t.status==='Closed'?'Closed '+fmtDay(t.closedAt):'With '+esc(nameOf(t.assignedTo)));
     return '<button class="trow" data-ticket="'+esc(t.id)+'" data-search="'+esc((t.id+' '+nameOf(t.raisedBy)+' '+t.raisedBy+' '+t.description).toLowerCase())+'" data-cat="'+esc(t.category)+'">'+
       '<div><div class="id">'+esc(t.id)+(t.files&&t.files.length?' · '+ICON_CLIP:'')+'</div><div class="cat">'+esc(t.category)+'</div></div>'+pill(t)+
@@ -1856,7 +1862,7 @@ function ticketHTML(){
   var t = TICKETS.filter(function(x){return x.id===ui.ticketId;})[0];
   if(!t) return '<div class="empty">Ticket not found.</div>';
   var raiser = empByCode(t.raisedBy)||{};
-  var canAct = isHR(me) && t.status!=='Closed' && (t.assignedTo===myCode() || me['Role']==='hrhead');
+  var canAct = t.status!=='Closed' && t.raisedBy!==myCode() && (t.assignedTo===myCode() || (isHR(me) && (t.hrOwner===myCode() || me['Role']==='hrhead')));
   var due = t.createdAt + SLA_HOURS*3600000;
   var h = '<div class="crumb"><button class="iconbtn" data-go="helpdesk">'+ICON_BACK+'</button><h2>Ticket details</h2></div>';
   h += '<div class="panel"><div class="dhead"><div><div class="id">'+esc(t.id)+'</div><h3>'+esc(t.category)+'</h3></div>'+pill(t)+'</div>';
@@ -1864,7 +1870,7 @@ function ticketHTML(){
     '<div><span>Raised by</span><b>'+esc(raiser['Employee Name']||t.raisedBy)+'</b></div>'+
     '<div><span>Employee ID</span><b>'+esc(t.raisedBy)+'</b></div>'+
     (isHR(me)?'<div><span>Designation</span><b>'+esc(raiser['Designation']||'—')+'</b></div><div><span>Location</span><b>'+esc(raiser['Base location (Office)']||'—')+'</b></div>':'')+
-    '<div><span>Assigned HR</span><b>'+esc(nameOf(t.assignedTo))+'</b></div>'+
+    '<div><span>Assigned to</span><b>'+esc(nameOf(t.assignedTo))+'</b></div>'+
     '<div><span>Raised on</span><b>'+fmt(t.createdAt)+'</b></div>'+
     (t.status==='Closed' ? '<div><span>Closed on</span><b>'+fmt(t.closedAt)+'</b></div><div><span>Turnaround</span><b>'+turnaround(t)+'</b></div>'
                         : '<div><span>Respond by</span><b style="color:'+(overdue(t)?'var(--bad)':'inherit')+'">'+fmt(due)+'</b></div>')+
@@ -1873,9 +1879,9 @@ function ticketHTML(){
   if(t.files && t.files.length) h += '<div class="sec-h">Attachments</div><div class="files">'+fileListHTML(t.files,false)+'</div>';
   if(canAct){
     h += '<div class="sec-h">HR action</div>'+
-      '<div class="f" style="margin-bottom:10px"><textarea id="remark" placeholder="Add an HR remark — visible to the employee"></textarea></div>'+
+      '<div class="f" style="margin-bottom:10px"><textarea id="remark" placeholder="Add a remark — visible to the employee"></textarea></div>'+
       '<div class="actions"><button class="btn" id="addRemark">Update remark</button>'+
-      '<button class="btn sec" id="reassign">Assign to another HR</button>'+
+      (isHR(me)?'<button class="btn sec" id="reassign">Reassign</button>':'')+
       '<button class="btn ok" id="closeT">Close ticket</button></div>';
   }
   if(LIVE && !canAct && t.raisedBy===myCode() && !impState()){
@@ -2228,11 +2234,12 @@ function bindTicket(){
     addEvent(t,'remark',txt); if(t.status==='Open') t.status='In Progress';
     save(); toast('Remark added'); render();
   };
-  $('reassign').onclick=function(){
+  if($('reassign')) $('reassign').onclick=function(){
     if(readOnly()) return;
     var opts = hrList().filter(function(h){return h['Employee Code']!==t.assignedTo;});
-    modal('<h4>Assign to another HR</h4><p>Currently with '+esc(nameOf(t.assignedTo))+'.</p>'+
-      '<div class="f"><label>Assign to</label><select id="mHr">'+opts.map(function(h){return '<option value="'+esc(h['Employee Code'])+'">'+esc(h['Employee Name'])+' — '+esc(h['Designation']||'HR')+'</option>';}).join('')+'</select></div>'+
+    var l1Opt = LIVE && ['POSH','HR Issue','Grievance','Manager Issues'].indexOf(t.category)<0 ? '<option value="L1">L1 manager of '+esc(nameOf(t.raisedBy))+'</option>' : '';
+    modal('<h4>Reassign ticket</h4><p>Currently with '+esc(nameOf(t.assignedTo))+'.</p>'+
+      '<div class="f"><label>Assign to</label><select id="mHr">'+l1Opt+opts.map(function(h){return '<option value="'+esc(h['Employee Code'])+'">'+esc(h['Employee Name'])+' — '+esc(h['Designation']||'HR')+'</option>';}).join('')+'</select></div>'+
       '<div class="f"><label>Reason / handover note</label><textarea id="mNote" placeholder="Why is this being reassigned?"></textarea></div>'+
       '<div class="row"><button class="btn sec" id="mCancel">Cancel</button><button class="btn" id="mOk">Reassign</button></div>', function(){
         $('mCancel').onclick=closeModal;
@@ -2240,8 +2247,9 @@ function bindTicket(){
           var to=$('mHr').value, note=$('mNote').value.trim();
           if(!note) return toast('Add a handover note');
           var from=t.assignedTo; t.assignedTo=to;
-          addEvent(t,'reassigned','From '+nameOf(from)+' to '+nameOf(to)+' — '+note);
-          save(); closeModal(); toast('Reassigned to '+nameOf(to));
+          var toName = to==='L1' ? 'the L1 manager' : nameOf(to);
+          addEvent(t,'reassigned','From '+nameOf(from)+' to '+toName+' — '+note);
+          save(); closeModal(); toast('Reassigning to '+toName);
           if(me['Role']==='hrhead') render(); else go('helpdesk',{tab:'pending'});
         };
       });
