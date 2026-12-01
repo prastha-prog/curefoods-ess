@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-z/rXoYuI6QRr7FXf9ivtRETJcK9c9g23jNnqdbYYD9E='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; connect-src https://script.google.com https://script.googleusercontent.com; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
+<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zUW8GLAczwiqxOoJHe0vfzrb2dAZ9PC+ot49k7FG1IM='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; connect-src https://script.google.com https://script.googleusercontent.com; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
 /* polish */
 .lhint:empty{display:none}
 .ijp-main .n{color:var(--ink)}
@@ -359,10 +359,6 @@ button{font-family:inherit}
         <div class="alt-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="7.2" width="17.6" height="12.2" rx="2"/><path d="M8.5 7.2V5.6a1.8 1.8 0 0 1 1.8-1.8h3.4a1.8 1.8 0 0 1 1.8 1.8v1.6"/><path d="M3.2 12.5h17.6"/><path d="M10.4 12.5v1.7h3.2v-1.7"/></svg></div>
         <div><div class="alt-title">Apply for Jobs at Curefoods</div><div class="alt-sub">Browse open roles and submit your application</div></div>
       </button>
-      <button class="alt-btn" id="preHireBtn">
-        <div class="alt-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M8 8l4-4 4 4"/><path d="M4.5 15v3.2c0 1 .8 1.8 1.8 1.8h11.4c1 0 1.8-.8 1.8-1.8V15"/></svg></div>
-        <div><div class="alt-title">New to Curefoods?</div><div class="alt-sub">Register yourself to get enrolled</div></div>
-      </button>
     </div>
     <p class="login-foot">Trouble signing in? Contact your HR Business Partner.</p>
   </div>
@@ -449,11 +445,16 @@ function weakPin(pin, dob){
 
 // ===================== AUTH LAYER =====================
 // Same promise-based interface for demo and live, so the UI never changes.
+var INFLIGHT = {};     // the same request already on its way is not sent twice (double clicks)
 function api(payload){
-  return fetch(CONFIG.API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)})
+  var body=JSON.stringify(payload); if(INFLIGHT[body]) return INFLIGHT[body];
+  var p = fetch(CONFIG.API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:body})
     .then(function(r){ return r.json(); })
     .then(function(r){ if(r && r.auth && typeof me!=='undefined' && me){ toast('Your session has expired. Please sign in again.'); signOut(); } return r; });
+  var done=function(){ delete INFLIGHT[body]; }; p.then(done,done);
+  return INFLIGHT[body]=p;
 }
+window.addEventListener('unhandledrejection', function(){ if(typeof me!=='undefined' && me) toast('Could not reach the server. Please try again.'); });
 var DemoAuth = (function(){
   var KEY='cf_auth_v1';
   function all(){ try{ return JSON.parse(localStorage.getItem(KEY)||'{}'); }catch(e){ return {}; } }
@@ -616,6 +617,7 @@ $('setBtn').onclick = function(){
   }).catch(netFail('setError')).then(function(){ busy(btn,false,'Set PIN & sign in'); });
 };
 
+['dobInput','codeInput'].forEach(function(id){ $(id).addEventListener('keydown',function(e){ if(e.key==='Enter') $('dobBtn').click(); }); });
 $('forgotBtn').onclick = function(){ show('stepForgot'); };
 $('forgotBackBtn').onclick = function(){ show('stepId'); };
 [].forEach.call(document.querySelectorAll('.js-back'),function(b){ b.onclick=function(){ s.setupToken=null; show('stepId'); }; });
@@ -633,7 +635,7 @@ var ATS_JOBS = [
 ];
 var ATS_LOADED = false;
 function openCareers(q){
-  if(LIVE && !ATS_LOADED){ ATS_LOADED=true; api({action:'atsJobs'}).then(function(r){ if(r.ok) ATS_JOBS=r.jobs; openCareers(q); }).catch(function(){ openCareers(q); }); return; }
+  if(LIVE && !ATS_LOADED){ var fail=function(){ toast('Could not load the open roles. Please try again.'); }; api({action:'atsJobs'}).then(function(r){ if(!r.ok) return fail(); ATS_LOADED=true; ATS_JOBS=r.jobs; openCareers(q); }).catch(fail); return; }
   q = (q||'').toLowerCase();
   var list = ATS_JOBS.filter(function(j){ return !q || (j.title+' '+j.dept+' '+j.loc).toLowerCase().indexOf(q)>=0; });
   modal('<h4>Careers at Curefoods</h4><p>Open roles. Pick one to apply.</p>'+
@@ -781,6 +783,7 @@ var LOADING_HTML='<div class="empty">Loading…</div>';
 function openPdf(kind,id,title){
   modal('<h4>'+esc(title)+'</h4><p>Loading document…</p>', null);
   Docs.pdf(kind,id).then(function(r){
+    if(!$('modalRoot').firstChild) return;
     if(!r.ok){ modal('<h4>'+esc(title)+'</h4><p>'+esc(r.error||'Could not open the document.')+'</p><div class="row"><button class="btn sec" id="mCancel">Close</button></div>',function(){ $('mCancel').onclick=closeModal; }); return; }
     var bin=atob(r.base64), arr=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
     var url=URL.createObjectURL(new Blob([arr],{type:'application/pdf'}));
@@ -1081,6 +1084,7 @@ function ogValidate(){
   if(String(v.phone||'').replace(/\D/g,'').length<10) return 'A 10-digit phone number is required.';
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email||'')) return 'A valid candidate email is required.';
   if(N.addr && !v.addr) return 'Current address is required.';
+  if(t==='Full Time Offer' && v.ptOn && !(Number(v.pt==null?200:v.pt)>=0 && Number(v.pt==null?200:v.pt)<=2500)) return 'Fixed Professional Tax must be between ₹0 and ₹2,500.';
   if(t==='Full Time Offer'){ if(!(Number(v.net)>=1000)) return 'Enter a valid net take-home (at least ₹1,000).'; }
   else if(!(Number(v.net)>=1)) return t==='Consultant Agreement' ? 'Consultant fee is required.' : 'Stipend is required.';
   if(N.dbt){ if(!(Number(v.dbt)>=1)) return 'DBT amount is required.'; if(Number(v.dbt)>Number(v.net)) return 'DBT cannot be more than the total stipend.'; }
@@ -1446,13 +1450,20 @@ function routeTicket(emp, category){
   return {code:fb, why:'No HR partner mapped — routed to the HR desk'};
 }
 
+function routeLabel(category){
+  if(!LIVE){ var r=routeTicket(me,category); return {name:nameOf(r.code), why:r.why}; }
+  var cat=TICKET_CATEGORIES.filter(function(c){return c.v===category;})[0];
+  if(cat && cat.posh) return {name:'the HR Head', why:'HR issues go directly to the HR Head'};
+  var code=me['HR Manager Code'], nm=me['HR Manager'];
+  return code && nm && code!==me['Employee Code'] ? {name:nm, why:'Your HR partner as per the Employee Master'} : {name:'the HR desk', why:'No HR partner mapped — routed to the HR desk'};
+}
 // ---- storage ----
 function load(){
   if(LIVE) return;   // tickets arrive with boot()
   try{ var raw=localStorage.getItem(STORE_KEY); if(raw){ TICKETS=JSON.parse(raw); return; } }catch(e){}
   TICKETS = seedTickets(); save();
 }
-function wire(t){ var c=JSON.parse(JSON.stringify(t)); (c.files||[]).forEach(function(f){ f.data=null; }); return c; }
+function wire(t, keepFiles){ var c=JSON.parse(JSON.stringify(t)); if(!keepFiles) (c.files||[]).forEach(function(f){ f.data=null; }); return c; }
 function liveSave(){
   TICKETS.slice().forEach(function(t){
     if(String(t.id).indexOf('NEW-')===0 || SNAP[t.id]===JSON.stringify(t)) return;
@@ -1464,14 +1475,15 @@ function liveSave(){
   });
 }
 function liveCreate(t){
-  api({action:'saveTicket', session:session(), ticket:wire(t)}).then(function(r){
+  var undo=function(msg){ var i=TICKETS.indexOf(t); if(i>-1) TICKETS.splice(i,1); var b=$('submitTicket'); if(b){ b.disabled=false; err('raiseErr', msg); } toast(msg); };   // the form keeps what was typed
+  api({action:'saveTicket', session:session(), ticket:wire(t, true)}).then(function(r){
     var i=TICKETS.indexOf(t);
-    if(!r.ok){ if(i>-1) TICKETS.splice(i,1); if(!r.auth){ toast(r.error||'Could not raise the ticket.'); render(); } return; }
+    if(!r.ok){ if(!r.auth) undo(r.error||'Could not raise the ticket.'); return; }
     if(i>-1) TICKETS[i]=r.ticket; SNAP[r.ticket.id]=JSON.stringify(r.ticket);
     if(!PEOPLE[r.ticket.assignedTo] && !empByCode(r.ticket.assignedTo)) PEOPLE[r.ticket.assignedTo]={'Employee Code':r.ticket.assignedTo,'Employee Name':r.assignedName||r.ticket.assignedTo};
-    toast(r.ticket.id+' raised · assigned to '+(r.assignedName||'HR'));
+    toast(r.warn || (r.ticket.id+' raised · assigned to '+(r.assignedName||'HR')));
     if(isHR(me)) go('ticket',{ticketId:r.ticket.id}); else go('helpdesk',{tab:'open'});
-  }).catch(function(){ var i=TICKETS.indexOf(t); if(i>-1) TICKETS.splice(i,1); toast('Could not reach the server. The ticket was not raised.'); render(); });
+  }).catch(function(){ undo('Could not reach the server. The ticket was not raised.'); });
 }
 function save(){
   if(LIVE){ liveSave(); return true; }
@@ -1505,6 +1517,7 @@ function byNewest(a,b){ return (b.closedAt||b.createdAt)-(a.closedAt||a.createdA
 function startApp(emp){
   if(!LIVE){ deriveRoles(); emp=empByCode(emp['Employee Code'])||emp; }
   me = emp; load();
+  ['og','at','ijp','actTab','tab','ticketId','offerRef','slipMonth','prefillCat'].forEach(function(k){ delete ui[k]; });
   try{ sessionStorage.setItem('cf_emp', emp['Employee Code']); }catch(e){}
   $('loginWrap').hidden = true; $('app').hidden = false;
   $('whoName').textContent = emp['Employee Name'];
@@ -1513,6 +1526,7 @@ function startApp(emp){
   go('home');
 }
 function signOut(){
+  closeModal(); $('view').innerHTML=''; ui={view:'home', tab:null, ticketId:null, draftFiles:[]}; docCache={who:null, offers:null, slips:null}; if(LIVE){ TICKETS=[]; PEOPLE={}; HR_LIST=[]; SNAP={}; IjpStore.set([]); }
   if(LIVE && session()) api({action:'logout', session:session()}).catch(function(){}); me=null; setImpState(null); try{ sessionStorage.removeItem('cf_emp'); sessionStorage.removeItem('cf_session'); sessionStorage.removeItem('cf_admin_session'); }catch(e){} s.empCode=''; clearPins();
   $('app').hidden = true; $('loginWrap').hidden = false;
   $('empIdInput').value=''; show('stepId');
@@ -1527,7 +1541,14 @@ function go(view, opts){
   if(opts.tab) ui.tab=opts.tab;
   if(opts.ticketId) ui.ticketId=opts.ticketId;
   render(); window.scrollTo(0,0);
-  if(LIVE && me && ['home','helpdesk','ticket','ijp','actions','reports'].indexOf(view)!==-1 && Date.now()-lastSync>20000) boot().then(render).catch(function(){});
+  if(LIVE && me && ['home','helpdesk','ticket','ijp','actions','reports'].indexOf(view)!==-1 && Date.now()-lastSync>20000) boot().then(refreshView).catch(function(){});
+}
+function refreshView(){
+  if(!me || $('modalRoot').firstChild) return;
+  var v=$('view'), a=document.activeElement;
+  var busyTyping = (a && v.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !a.readOnly) || [].some.call(v.querySelectorAll('textarea'),function(n){ return n.value; }) || (ui.draftFiles||[]).length || ($('tCat') && $('tCat').value);
+  if(busyTyping) return actBadge();
+  render();
 }
 
 function render(){
@@ -1818,7 +1839,7 @@ function helpdeskHTML(){
 }
 
 function toolbarHTML(){
-  return '<div class="toolbar"><input id="q" placeholder="Search ID, name or text"><select id="catF"><option value="">All categories</option>'+
+  return '<div class="toolbar"><input id="q" placeholder="Search ID, name or text" aria-label="Search tickets"><select id="catF" aria-label="Filter by category"><option value="">All categories</option>'+
     TICKET_CATEGORIES.map(function(c){return '<option>'+c.v+'</option>';}).join('')+'</select></div>';
 }
 
@@ -1835,9 +1856,9 @@ function listHTML(list, emptyMsg, showRaiser){
 }
 
 function raiseHTML(){
-  var r = routeTicket(me,'Other');
+  var r = routeLabel('');
   return '<div class="panel">'+
-    '<div class="note">Your ticket goes straight to your HR partner, <b>'+esc(nameOf(r.code))+'</b>, with a 48-hour response window. POSH concerns go confidentially to the HR Head.</div>'+
+    '<div class="note">Your ticket goes straight to <b>'+esc(r.name)+'</b>, with a 48-hour response window. An HR Issue ticket goes confidentially to the HR Head.</div>'+
     '<div class="fgrid"><div class="f"><label>Employee ID</label><input readonly value="'+esc(me['Employee Code'])+'"></div>'+
     '<div class="f"><label>Employee name</label><input readonly value="'+esc(me['Employee Name'])+'"></div></div>'+
     '<div class="f"><label>Ticket category</label><select id="tCat"><option value="">Select a category</option>'+
@@ -1853,7 +1874,7 @@ function raiseHTML(){
 
 function fileListHTML(files, removable){
   return files.map(function(f,i){
-    var name = (f.data && !removable) ? '<a href="#" data-viewfile="'+i+'">'+esc(f.name)+'</a>' : esc(f.name);
+    var name = ((f.data||f.ref) && !removable) ? '<a href="#" data-viewfile="'+i+'">'+esc(f.name)+'</a>' : esc(f.name);
     return '<div class="file">'+ICON_CLIP+' '+name+' <span style="color:var(--ink-faint)">'+kb(f.size)+'</span>'+(removable?'<button class="x" data-rmfile="'+i+'">&times;</button>':'')+'</div>';
   }).join('');
 }
@@ -1879,13 +1900,13 @@ function ticketHTML(){
   if(t.files && t.files.length) h += '<div class="sec-h">Attachments</div><div class="files">'+fileListHTML(t.files,false)+'</div>';
   if(canAct){
     h += '<div class="sec-h">HR action</div>'+
-      '<div class="f" style="margin-bottom:10px"><textarea id="remark" placeholder="Add a remark — visible to the employee"></textarea></div>'+
+      '<div class="f" style="margin-bottom:10px"><textarea id="remark" maxlength="2000" placeholder="Add a remark — visible to the employee"></textarea></div>'+
       '<div class="actions"><button class="btn" id="addRemark">Update remark</button>'+
       (isHR(me)?'<button class="btn sec" id="reassign">Reassign</button>':'')+
       '<button class="btn ok" id="closeT">Close ticket</button></div>';
   }
   if(LIVE && !canAct && t.raisedBy===myCode() && !impState()){
-    if(t.status!=='Closed') h += '<div class="sec-h">Reply to HR</div><div class="f" style="margin-bottom:10px"><label for="replyTxt">Your message</label><textarea id="replyTxt" placeholder="Add more detail or ask for an update"></textarea></div><div class="actions"><button class="btn" id="sendReply" type="button">Send reply</button></div>';
+    if(t.status!=='Closed') h += '<div class="sec-h">Reply to HR</div><div class="f" style="margin-bottom:10px"><label for="replyTxt">Your message</label><textarea id="replyTxt" maxlength="2000" placeholder="Add more detail or ask for an update"></textarea></div><div class="actions"><button class="btn" id="sendReply" type="button">Send reply</button></div>';
     else if(t.closedAt && Date.now()-t.closedAt < 7*86400000) h += '<div class="sec-h">Not resolved?</div><div class="actions"><button class="btn sec" id="reopenT" type="button">Reopen this ticket</button></div><p class="hint">You can reopen a ticket for 7 days after it is closed.</p>';
   }
   h += '<div class="sec-h">Timeline</div><ul class="timeline">'+t.events.map(function(e){
@@ -2177,8 +2198,8 @@ function bindRaise(){
   desc.oninput=function(){ $('tCount').textContent = desc.value.length+' / 2000'; };
   cat.onchange=function(){
     if(!cat.value) return;
-    var r=routeTicket(me,cat.value);
-    document.querySelector('.note').innerHTML = 'This ticket will be assigned to <b>'+esc(nameOf(r.code))+'</b> — '+esc(r.why.charAt(0).toLowerCase()+r.why.slice(1))+'. Response window: 48 hours.';
+    var r=routeLabel(cat.value);
+    document.querySelector('.note').innerHTML = 'This ticket will be assigned to <b>'+esc(r.name)+'</b> — '+esc(r.why.charAt(0).toLowerCase()+r.why.slice(1))+'. Response window: 48 hours.';
   };
   $('drop').onclick=function(){ $('tFiles').click(); };
   $('tFiles').onchange=function(e){
@@ -2186,9 +2207,11 @@ function bindRaise(){
     files.forEach(function(f){
       if(ui.draftFiles.length>=5) return toast('Up to 5 files per ticket');
       if(f.size>2*1048576) return toast(f.name+' is over 2 MB');
+      if(!/\.(pdf|png|jpe?g|docx?|xlsx?)$/i.test(f.name)) return toast(f.name+': only PDF, image, Word and Excel files');
+      if(ui.draftFiles.reduce(function(n,x){ return n+x.size; },f.size)>6*1048576) return toast('Attachments can be 6 MB together');
       var entry={name:f.name, size:f.size, type:f.type, data:null};
       ui.draftFiles.push(entry); paintFiles();
-      if(f.size<=700*1024){ var rd=new FileReader(); rd.onload=function(){ entry.data=rd.result; paintFiles(); }; rd.readAsDataURL(f); }
+      if(LIVE || f.size<=700*1024){ var rd=new FileReader(); rd.onload=function(){ entry.data=rd.result; paintFiles(); }; rd.readAsDataURL(f); }
     });
   };
   function paintFiles(){
@@ -2200,6 +2223,7 @@ function bindRaise(){
     err('raiseErr');
     if(!cat.value) return err('raiseErr','Select a ticket category.');
     if(desc.value.trim().length<10) return err('raiseErr','Please describe the issue in a little more detail (at least 10 characters).');
+    if(LIVE && ui.draftFiles.some(function(f){ return !f.data; })) return err('raiseErr','Still reading your files. Try again in a moment.');
     var r=routeTicket(me,cat.value), now=Date.now();
     var t={ id:nextId(), raisedBy:myCode(), category:cat.value, description:desc.value.trim(),
       files:ui.draftFiles.map(function(f){return {name:f.name,size:f.size,type:f.type,data:f.data};}),
@@ -2213,10 +2237,23 @@ function bindRaise(){
   };
 }
 
+function openTicketFile(t, i){
+  var f=t.files[i], head='<h4>'+esc(f.name)+'</h4>', close='<button class="btn sec" id="mCancel">Close</button>', bind=function(){ $('mCancel').onclick=closeModal; };
+  modal(head+'<p>Loading…</p><div class="row">'+close+'</div>', bind);
+  api({action:'ticketFile', session:session(), id:t.id, index:i}).then(function(r){
+    if(!$('modalRoot').firstChild) return;
+    if(!r.ok) return modal(head+'<p>'+esc(r.error||'Could not open the attachment.')+'</p><div class="row">'+close+'</div>', bind);
+    var bin=atob(r.base64), arr=new Uint8Array(bin.length); for(var k=0;k<bin.length;k++) arr[k]=bin.charCodeAt(k);
+    var url=URL.createObjectURL(new Blob([arr],{type:r.type||'application/octet-stream'}));
+    var body=/^image\//.test(r.type) ? '<img src="'+url+'" alt="" style="max-width:100%;border-radius:8px;display:block">' : r.type==='application/pdf' ? '<iframe title="Attachment" src="'+url+'" style="width:100%;height:60vh;border:1px solid var(--line);border-radius:8px"></iframe>' : '<p>Download the file to open it.</p>';
+    modal(head+body+'<div class="row" style="margin-top:12px"><a class="btn" href="'+url+'" download="'+esc(f.name)+'" style="text-decoration:none">Download</a>'+close+'</div>', bind);
+  }).catch(function(){ toast('Could not reach the server.'); closeModal(); });
+}
 function bindTicket(){
   var t = TICKETS.filter(function(x){return x.id===ui.ticketId;})[0];
   if(t) [].forEach.call(document.querySelectorAll('[data-viewfile]'),function(a){ a.onclick=function(e){ e.preventDefault();
-    var f=t.files[+a.dataset.viewfile]; var isImg=/^data:image\//.test(f.data), isPdf=/^data:application\/pdf/.test(f.data);
+    var f=t.files[+a.dataset.viewfile]; if(f.ref && !f.data) return openTicketFile(t, +a.dataset.viewfile);
+    var isImg=/^data:image\//.test(f.data), isPdf=/^data:application\/pdf/.test(f.data);
     var body = isImg ? '<img src="'+f.data+'" style="max-width:100%;border-radius:8px;display:block">'
              : isPdf ? '<iframe src="'+f.data+'" style="width:100%;height:60vh;border:1px solid var(--line);border-radius:8px"></iframe>'
              : '<p>Preview isn\u2019t available for this file type in the prototype. Once files are stored in Google Drive, this will open the file there.</p>';
@@ -2257,7 +2294,7 @@ function bindTicket(){
   $('closeT').onclick=function(){
     if(readOnly()) return;
     modal('<h4>Close ticket '+esc(t.id)+'</h4><p>The employee will see this resolution note in their ticket history.</p>'+
-      '<div class="f"><label>Resolution</label><textarea id="mRes" placeholder="What was done to resolve this?">'+esc($('remark').value)+'</textarea></div>'+
+      '<div class="f"><label>Resolution</label><textarea id="mRes" maxlength="2000" placeholder="What was done to resolve this?">'+esc($('remark').value)+'</textarea></div>'+
       '<div class="row"><button class="btn sec" id="mCancel">Cancel</button><button class="btn ok" id="mOk">Close ticket</button></div>', function(){
         $('mCancel').onclick=closeModal;
         $('mOk').onclick=function(){
