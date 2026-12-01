@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FAW8jQTwWheh8VP4nQZkEDINbQ0gORDO62NKVBYCmoI='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; connect-src https://script.google.com https://script.googleusercontent.com; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
+<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-z/rXoYuI6QRr7FXf9ivtRETJcK9c9g23jNnqdbYYD9E='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; connect-src https://script.google.com https://script.googleusercontent.com; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
 /* polish */
 .lhint:empty{display:none}
 .ijp-main .n{color:var(--ink)}
@@ -1565,7 +1565,7 @@ function referralHTML(){
     '<div class="f"><label for="rfBrand">Brand</label><select id="rfBrand"><option value="">Select a brand</option>'+REF_BRANDS.map(function(b){ return '<option>'+esc(b)+'</option>'; }).join('')+'</select></div>'+
     '<div class="f"><label for="rfDes">Designation</label><input id="rfDes" maxlength="80" autocomplete="off" placeholder="Role the candidate is suited for"></div>'+
     '<div class="f"><label for="rfAad">Candidate Aadhaar number (optional)</label><input id="rfAad" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="12 digits"><span class="help">For HR to check whether the candidate has worked with us before. Only HR sees the full number.</span></div>'+
-    '<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-bottom:10px"><input id="rfOk" type="checkbox"> <span>The candidate has agreed to share their Aadhaar number for this check.</span></label>'+
+    '<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-bottom:10px"><input id="rfOk" type="checkbox"> <span>The candidate consents to Curefoods storing their Aadhaar number to check their employment history.</span></label>'+
     '<p class="lerror" id="rfErr"></p><button class="btn" id="rfSubmit">Submit referral</button></div>'+
     '<div id="refLists"><div class="empty">Loading…</div></div>';
 }
@@ -1606,7 +1606,7 @@ function bindReferral(){
     if(!v.brand) return err('rfErr','Select a brand.');
     if(v.designation.length<2) return err('rfErr','Enter the designation.');
     if(v.aadhaar && !/^\d{12}$/.test(v.aadhaar)) return err('rfErr','Aadhaar number must be 12 digits.');
-    if(v.aadhaar && !v.consent) return err('rfErr','Tick the box to confirm the candidate agreed to share their Aadhaar number.');
+    if(v.aadhaar && !v.consent) return err('rfErr','Tick the box to confirm the candidate consents to their Aadhaar number being stored.');
     busy(b,true,'Submitting…');
     api({action:'submitReferral', session:session(), referral:v}).then(function(r){
       if(!r.ok) return err('rfErr', r.error||'Could not submit the referral.');
