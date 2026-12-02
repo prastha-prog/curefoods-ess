@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-onuw3OlYq4KwkxlwA23RPP4RldCasEmq4DH0QZ0H2F8='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; connect-src https://script.google.com https://script.googleusercontent.com; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
+<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-h3jb8ycE+BTY4UAeMEWX3E6+ZYZqs7ahyuRjFnLrXzo='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; connect-src https://script.google.com https://script.googleusercontent.com; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
 /* polish */
 .lhint:empty{display:none}
 .ijp-main .n{color:var(--ink)}
@@ -546,7 +546,7 @@ function applyBoot(b){
   TICKETS=b.tickets||[]; PEOPLE=b.people||{}; HR_LIST=b.hrs||[]; SNAP={};
   TICKETS.forEach(function(t){ SNAP[t.id]=JSON.stringify(t); });
   IjpStore.set(b.ijpApps||[]); lastSync=Date.now(); ATS_ACCESS=b.ats||null;
-  ui.ref=b.ref||null; ui.rp=null; ui.who=b.who||{}; ui.hasOffer=!!b.hasOffer;   // never carry one person's lists into the next sign-in
+  ui.ref=b.ref||null; ui.rp=null; ui.who=b.who||{}; ui.hasOffer=!!b.hasOffer; ui.slipNew=b.payslipNew||[];   // never carry one person's lists into the next sign-in
 }
 function boot(pre){
   var data = pre && pre.boot && pre.openings ? Promise.resolve([pre.boot, pre.openings]) : Promise.all([api({action:'bootstrap', session:session()}), api({action:'ijpOpenings', session:session()})]);
@@ -1516,13 +1516,14 @@ function byNewest(a,b){ return (b.closedAt||b.createdAt)-(a.closedAt||a.createdA
 function startApp(emp){
   if(!LIVE){ deriveRoles(); emp=empByCode(emp['Employee Code'])||emp; }
   me = emp; load();
-  ['og','at','ijp','actTab','tab','ticketId','offerRef','slipMonth','prefillCat'].forEach(function(k){ delete ui[k]; });
+  ['og','at','ijp','pr','actTab','tab','ticketId','offerRef','slipMonth','prefillCat'].forEach(function(k){ delete ui[k]; });
   try{ sessionStorage.setItem('cf_emp', emp['Employee Code']); }catch(e){}
   $('loginWrap').hidden = true; $('app').hidden = false;
   $('whoName').textContent = emp['Employee Name'];
   $('whoMeta').textContent = emp['Employee Code']+' · '+(ROLE_LABEL[emp['Role']]||'Employee')+(emp['Is Admin']?' · Admin':'');
   paintImpBanner();
   go('home');
+  if(!impState() && (ui.slipNew||[]).length){ var n0=ui.slipNew[0]; toast('Your payslip for '+n0.month+' '+n0.year+' is ready. Open Payslips.'); }
 }
 function signOut(){
   closeModal(); $('view').innerHTML=''; ui={view:'home', tab:null, ticketId:null, draftFiles:[]}; docCache={who:null, offers:null, slips:null}; if(LIVE){ TICKETS=[]; PEOPLE={}; HR_LIST=[]; SNAP={}; IjpStore.set([]); }
@@ -1535,6 +1536,7 @@ function go(view, opts){
   if(view==='offergen' && !(canOffer(me) && !impState())) view='home';
   if(view==='ats' && !atsOK()) view='home';
   if(view==='referral' && (!LIVE || impState())) view='home';
+  if(view==='payroll' && !(LIVE && me && me.PayrollAccess && !impState())) view='home';
   if(view==='ats' && ui.view!=='ats') ui.at=null;       // HR Managers only, never inside an admin access session   // payslips: NAPS employees only
   ui.view=view; opts=opts||{};
   if(opts.tab) ui.tab=opts.tab;
@@ -1566,9 +1568,151 @@ function render(){
   else if(ui.view==='slip') v.innerHTML = payslipViewHTML();
   else if(ui.view==='ijp') v.innerHTML = ijpHTML();
   else if(ui.view==='actions') v.innerHTML = actionsHTML();
+  else if(ui.view==='payroll') v.innerHTML = payrollHTML();
   else if(ui.view==='reports' && rpOK()) v.innerHTML = reportsHTML();
   else if(ui.view==='referral') v.innerHTML = referralHTML();
   bindView();
+}
+
+/* ===================== PAYROLL: generate payslips from the company's input sheet ===================== */
+function prS(){ if(!ui.pr) ui.pr={data:null, err:'', busy:'', log:{}, loading:false}; return ui.pr; }
+function payrollHTML(){
+  var s=prS(), h='<div class="crumb"><button class="iconbtn" data-go="home">'+ICON_BACK+'</button><h2>Payroll</h2></div>';
+  h+='<div class="note">Upload the month\u2019s payslip file for your company and press <b>Generate</b>. The rows are saved in the company\u2019s payroll sheet, the PDFs are made, and apprentices see their payslip in the portal with a notification.</div>';
+  h+='<div class="row" style="margin:0 0 12px"><button class="btn sec" id="prTpl" type="button">Download the template</button></div><p class="hint" style="margin:-4px 0 12px">Fill it in Excel, then upload it below. Required columns: '+esc(PR_NEED.join(', '))+'. Leave the heading row as it is.</p>';
+  if(s.err) return h+'<div class="panel"><div class="note">'+esc(s.err)+'</div></div>';
+  if(!s.data) return h+'<div class="panel"><p class="hint">Loading…</p></div>';
+  s.data.forEach(function(e){
+    var L=s.log[e.key]||{}, canGo=e.pending>0 && !s.busy && !e.error;
+    h+='<div class="panel" style="margin-bottom:12px"><div class="dhead"><div><div class="id">'+esc(e.name)+'</div><h3>'+(e.error?'Cannot read the sheet':e.pending+' waiting')+'</h3></div></div>'+
+      (e.error ? '<p class="lerror show">'+esc(e.error)+'</p>' :
+        '<div class="kv"><div><span>Rows in the sheet</span><b>'+e.total+'</b></div><div><span>Generated</span><b>'+e.generated+'</b></div><div><span>Waiting</span><b>'+e.pending+'</b></div><div><span>Last generated</span><b>'+(e.lastOn?esc(e.lastOn):'—')+'</b></div></div>'+
+        (e.months.length?'<p class="hint">Waiting: '+esc(e.months.join(', '))+'</p>':''))+
+      prUploadHTML(e, s)+
+      '<div class="row" style="margin-top:12px"><button class="btn" data-pr-gen="'+esc(e.key)+'" type="button"'+(canGo?'':' disabled')+'>'+(s.busy===e.key?'Generating…':(e.pending?'Generate the '+e.pending+' waiting in the sheet':'Nothing waiting in the sheet'))+'</button>'+
+      '<a class="btn sec" href="'+esc(e.sheetUrl)+'" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Open the sheet</a></div>'+
+      (L.text?'<p class="hint" style="margin-top:10px" role="status">'+esc(L.text)+'</p>':'')+
+      (L.errors&&L.errors.length?'<div class="note" style="margin-top:8px"><b>To fix in the sheet</b><br>'+L.errors.map(esc).join('<br>')+'</div>':'')+'</div>';
+  });
+  return h;
+}
+/* ---- reading the file here in the browser: CSV, or Excel (.xlsx opened with the browser's own unzip) ---- */
+var PR_COLS=['Employee ID','Apprenticeship Code','Name','Entity','Designation','Location','DOJ','LWD','DOB','Pay Month','Pay Year','Days in Month','Days Present','LOP Days','Basic Stipend','Fixed Stipend','Arrear Stipend','Additional Stipend','Referral Pay','Other Allowance','Other Deduction','Advance Recovery','DBT Recovery','DBT Payable'];
+var PR_NEED=['Employee ID','Name','Pay Month','Pay Year','Days in Month','Days Present','LOP Days','Basic Stipend','DBT Payable'];
+var PR_MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+var PR_NUMS=['Days in Month','Days Present','LOP Days','Basic Stipend','Fixed Stipend','Arrear Stipend','Additional Stipend','Referral Pay','Other Allowance','Other Deduction','Advance Recovery','DBT Recovery','DBT Payable'];
+function prKey(x){ return String(x==null?'':x).toLowerCase().replace(/[^a-z0-9]/g,''); }
+function prCsv(text){
+  text=text.replace(/^﻿/,''); var first=text.split(/\r?\n/)[0]||'', d=(first.split('\t').length>first.split(',').length)?'\t':',';
+  var rows=[], row=[], f='', q=false;
+  for(var i=0;i<text.length;i++){ var c=text[i];
+    if(q){ if(c==='"'){ if(text[i+1]==='"'){ f+='"'; i++; } else q=false; } else f+=c; }
+    else if(c==='"') q=true; else if(c===d){ row.push(f); f=''; }
+    else if(c==='\n'||c==='\r'){ if(c==='\r'&&text[i+1]==='\n') i++; row.push(f); f=''; rows.push(row); row=[]; } else f+=c; }
+  if(f!==''||row.length){ row.push(f); rows.push(row); } return rows;
+}
+function u16(b,o){ return b[o]|(b[o+1]<<8); } function u32(b,o){ return (b[o]|(b[o+1]<<8)|(b[o+2]<<16)|(b[o+3]<<24))>>>0; }
+async function prInflate(data){ var s=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')); return new Uint8Array(await new Response(s).arrayBuffer()); }
+function prUnzip(buf){
+  var b=new Uint8Array(buf), e=b.length-22; while(e>=0 && u32(b,e)!==0x06054b50) e--; if(e<0) throw new Error('That is not an Excel file.');
+  var n=u16(b,e+10), off=u32(b,e+16), files={};
+  for(var i=0;i<n;i++){ if(u32(b,off)!==0x02014b50) break; var nl=u16(b,off+28), el=u16(b,off+30), cl=u16(b,off+32), name=new TextDecoder().decode(b.subarray(off+46,off+46+nl)); files[name]={method:u16(b,off+10), csz:u32(b,off+20), lh:u32(b,off+42)}; off+=46+nl+el+cl; }
+  return {b:b, files:files};
+}
+async function prZread(z,name){ var f=z.files[name]; if(!f) return null; var lh=f.lh, st=lh+30+u16(z.b,lh+26)+u16(z.b,lh+28), data=z.b.subarray(st,st+f.csz); return new TextDecoder().decode(f.method===0?data:await prInflate(data)); }
+function prIso(n){ return new Date(Math.round((n-25569)*86400000)).toISOString().slice(0,10); }
+async function prXlsx(buf){
+  var z=prUnzip(buf), X=function(t){ return new DOMParser().parseFromString(t,'application/xml'); };
+  var wbT=await prZread(z,'xl/workbook.xml'); if(!wbT) throw new Error('That is not an Excel file.');
+  var wb=X(wbT), rel=X(await prZread(z,'xl/_rels/workbook.xml.rels')), target={};
+  [].forEach.call(rel.getElementsByTagName('Relationship'),function(r){ target[r.getAttribute('Id')]=r.getAttribute('Target'); });
+  var sheets=[].map.call(wb.getElementsByTagName('sheet'),function(s){ return {name:s.getAttribute('name'), rid:s.getAttribute('r:id')}; });
+  var pick=sheets.filter(function(s){ return /payroll|payslip|template|data/i.test(s.name); })[0]||sheets[0], path=target[pick.rid]; path=path.charAt(0)==='/'?path.slice(1):'xl/'+path.replace(/^\.\//,'');
+  var shared=[], ss=await prZread(z,'xl/sharedStrings.xml');
+  if(ss) [].forEach.call(X(ss).getElementsByTagName('si'),function(si){ shared.push([].map.call(si.getElementsByTagName('t'),function(t){ return t.textContent; }).join('')); });
+  var isDate={}, st=await prZread(z,'xl/styles.xml');
+  if(st){ var sd=X(st), custom={}; [].forEach.call(sd.getElementsByTagName('numFmt'),function(n){ custom[n.getAttribute('numFmtId')]=n.getAttribute('formatCode'); });
+    var xfs=sd.getElementsByTagName('cellXfs')[0]; if(xfs) [].forEach.call(xfs.getElementsByTagName('xf'),function(x,i){ var id=+x.getAttribute('numFmtId'); isDate[i]=(id>=14&&id<=22)||(id>=27&&id<=36)||(id>=45&&id<=47)||(id>=50&&id<=58)||!!(custom[id]&&/[dy]/i.test(custom[id].replace(/\[[^\]]*\]|"[^"]*"/g,''))); }); }
+  var sx=X(await prZread(z,path)), rows={};
+  [].forEach.call(sx.getElementsByTagName('c'),function(c){
+    var m=/^([A-Z]+)(\d+)$/.exec(c.getAttribute('r')||''); if(!m) return; var col=0; for(var i=0;i<m[1].length;i++) col=col*26+m[1].charCodeAt(i)-64; col--;
+    var r=+m[2]-1, t=c.getAttribute('t'), v=c.getElementsByTagName('v')[0], val='';
+    if(t==='s') val=v?(shared[+v.textContent]||''):''; else if(t==='inlineStr') val=[].map.call(c.getElementsByTagName('t'),function(x){ return x.textContent; }).join('');
+    else if(v){ val=v.textContent; if(t!=='str'&&t!=='e'){ if(t==='b') val=val==='1'?'TRUE':'FALSE'; else { var n=parseFloat(val); if(!isNaN(n)) val=isDate[+c.getAttribute('s')||0]?prIso(n):String(n); } } }
+    (rows[r]=rows[r]||[])[col]=val; });
+  return Object.keys(rows).sort(function(a,b){ return a-b; }).map(function(k){ var a=rows[k]; for(var i=0;i<a.length;i++) if(a[i]===undefined) a[i]=''; return a; });
+}
+function prTable(table){
+  var map={}; PR_COLS.forEach(function(c){ map[prKey(c)]=c; });
+  var hi=-1, cols=null; for(var r=0;r<Math.min(table.length,15);r++){ var m={}, n=0; table[r].forEach(function(x,i){ var c=map[prKey(x)]; if(c){ m[i]=c; n++; } }); if(n>=4 && Object.keys(m).some(function(i){ return m[i]==='Employee ID'; })){ hi=r; cols=m; break; } }
+  if(hi<0) throw new Error('I could not find the heading row. The first row should have Employee ID, Name, Pay Month and the other column names.');
+  var have={}; Object.keys(cols).forEach(function(i){ have[cols[i]]=1; }); var miss=PR_NEED.filter(function(c){ return !have[c]; });
+  if(miss.length) throw new Error('The file is missing the column'+(miss.length>1?'s':'')+': '+miss.join(', ')+'.');
+  var out=[]; for(var r2=hi+1;r2<table.length;r2++){ var o={}, any=false; Object.keys(cols).forEach(function(i){ var v=String(table[r2][i]==null?'':table[r2][i]).trim(); o[cols[i]]=v; }); if(String(o['Employee ID']||'').trim()==='') continue; if(/^\d{1,2}$/.test(o['Pay Month'])&&+o['Pay Month']>=1&&+o['Pay Month']<=12) o['Pay Month']=PR_MONTHS[+o['Pay Month']-1]; o.__line=r2+1; out.push(o); }
+  return out;
+}
+function prCheck(o){
+  if(!o['Name']) return 'Name is empty.';
+  if(PR_MONTHS.map(function(x){ return x.toLowerCase(); }).indexOf(String(o['Pay Month']).toLowerCase())<0) return 'Pay Month "'+o['Pay Month']+'" is not a month name.';
+  if(!(+o['Pay Year']>=2000 && +o['Pay Year']<=2100)) return 'Pay Year is not a year.';
+  for(var i=0;i<PR_NUMS.length;i++){ var v=o[PR_NUMS[i]]; if(v!==undefined && v!=='' && isNaN(Number(v))) return PR_NUMS[i]+' "'+v+'" is not a number.'; }
+  var d=+o['Days in Month'], p=+o['Days Present']||0, l=+o['LOP Days']||0; if(!(d>=28&&d<=31)) return 'Days in Month should be 28 to 31.'; if(p+l>d) return 'Days Present + LOP Days is more than the days in the month.';
+  if((+o['DBT Payable']||0)>(+o['Basic Stipend']||0)) return 'DBT Payable is more than the Basic Stipend.';
+  return '';
+}
+function prRead(key, file){
+  var s=prS(); s.up=s.up||{}; s.up[key]={name:file.name, busy:true}; render();
+  var done=function(rows){ var ok=[], bad=[]; rows.forEach(function(o){ var e=prCheck(o); if(e) bad.push('Line '+o.__line+': '+e); else { delete o.__line; ok.push(o); } }); s.up[key]={name:file.name, ok:ok, bad:bad}; render(); };
+  var fail=function(e){ s.up[key]={name:file.name, err:(e&&e.message)||'I could not read that file.'}; render(); };
+  var isX=/\.xlsx$/i.test(file.name);
+  (isX ? file.arrayBuffer().then(prXlsx) : file.text().then(prCsv)).then(function(t){ done(prTable(t)); }).catch(fail);
+}
+function prUploadHTML(e, s){
+  var U=(s.up||{})[e.key], id='prFile_'+e.key;
+  var h='<div class="f" style="margin-top:14px"><label for="'+id+'">Upload this month’s payslip file (Excel or CSV)</label><input id="'+id+'" type="file" accept=".xlsx,.csv,.txt" data-pr-file="'+esc(e.key)+'"></div>';
+  if(!U) return h;
+  if(U.busy) return h+'<p class="hint">Reading the file…</p>';
+  if(U.err) return h+'<p class="lerror show" role="alert">'+esc(U.err)+'</p>';
+  h+='<p class="hint"><b>'+esc(U.name)+'</b>: '+(U.ok.length+U.bad.length)+' row'+(U.ok.length+U.bad.length===1?'':'s')+', '+U.ok.length+' ready'+(U.bad.length?', '+U.bad.length+' to fix in the file':'')+'.</p>';
+  if(U.bad.length) h+='<div class="note"><b>Fix these in the file and upload it again</b><br>'+U.bad.slice(0,10).map(esc).join('<br>')+(U.bad.length>10?'<br>and '+(U.bad.length-10)+' more':'')+'</div>';
+  return h+'<div class="row" style="margin-top:10px"><button class="btn" data-pr-up="'+esc(e.key)+'" type="button"'+(U.ok.length&&!s.busy?'':' disabled')+'>'+(s.busy===e.key?'Generating…':'Generate '+U.ok.length+' payslip'+(U.ok.length===1?'':'s')+' from this file')+'</button></div>';
+}
+function prUpload(key){
+  var s=prS(), U=(s.up||{})[key]; if(!U||!U.ok||!U.ok.length) return;
+  var rest=U.ok.slice(), sent=0, total=0, errs=[];
+  s.busy=key; s.log[key]={text:'Generating…'}; render();
+  (function step(){
+    api({action:'payrollImport', session:session(), entity:key, rows:rest.slice(0,12), offset:sent}).then(function(r){
+      if(!r.ok){ s.busy=''; s.log[key]={text:r.error||'Could not generate.', errors:errs}; return prLoad(); }
+      total+=r.generated; errs=errs.concat(r.errors||[], r.warnings||[]); var used=Math.max(1,r.processed||1); sent+=used; rest=rest.slice(used);
+      if(rest.length){ s.log[key]={text:'Generated '+total+', '+rest.length+' to go…', errors:errs}; render(); return step(); }
+      s.busy=''; s.up[key]=null; s.log[key]={text:total+' payslip'+(total===1?'':'s')+' generated and saved in the sheet.', errors:errs}; prLoad();
+    }).catch(function(){ s.busy=''; s.log[key]={text:'Could not reach the server. Check the sheet before trying again.', errors:errs}; render(); });
+  })();
+}
+function prLoad(){
+  var s=prS(); s.loading=true;
+  api({action:'payrollStatus', session:session()}).then(function(r){ s.loading=false; if(r.ok){ s.data=r.entities; s.err=''; } else s.err=r.error||'Could not load payroll.'; if(ui.view==='payroll') render(); }).catch(function(){ s.loading=false; s.err='Could not reach the server.'; if(ui.view==='payroll') render(); });
+}
+function prRun(key){
+  var s=prS(), total=0, errs=[];
+  s.busy=key; s.log[key]={text:'Generating…'}; render();
+  (function step(){
+    api({action:'payrollGenerate', session:session(), entity:key}).then(function(r){
+      if(!r.ok){ s.busy=''; s.log[key]={text:r.error||'Could not generate.', errors:errs}; return prLoad(); }
+      total+=r.generated; errs=errs.concat(r.errors||[], r.warnings||[]);
+      if(r.pending>0 && r.generated>0){ s.log[key]={text:'Generated '+total+', '+r.pending+' still waiting…', errors:errs}; render(); return step(); }
+      s.busy=''; s.log[key]={text:total+' payslip'+(total===1?'':'s')+' generated.'+(r.pending?' '+r.pending+' could not be generated, see below.':''), errors:errs}; prLoad();
+    }).catch(function(){ s.busy=''; s.log[key]={text:'Could not reach the server. Check the sheet before trying again.', errors:errs}; render(); });
+  })();
+}
+function bindPayroll(){
+  var s=prS();
+  if(!s.data && !s.err && !s.loading) prLoad();
+  if($('prTpl')) $('prTpl').onclick=function(){ var csv='﻿'+PR_COLS.join(',')+'\r\n', u=URL.createObjectURL(new Blob([csv],{type:'text/csv'})), a=document.createElement('a'); a.href=u; a.download='Payslip upload template.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); },4000); };
+  [].forEach.call($('view').querySelectorAll('[data-pr-gen]'),function(b){ b.onclick=function(){ if(!b.disabled) prRun(b.dataset.prGen); }; });
+  [].forEach.call($('view').querySelectorAll('[data-pr-file]'),function(i){ i.onchange=function(){ var f=i.files[0]; if(f) prRead(i.dataset.prFile, f); }; });
+  [].forEach.call($('view').querySelectorAll('[data-pr-up]'),function(b){ b.onclick=function(){ if(!b.disabled) prUpload(b.dataset.prUp); }; });
 }
 
 /* ===================== REFER A CANDIDATE ===================== */
@@ -1656,6 +1800,7 @@ function actItems(){
     if(x.status==='Pending') items.push({kind:'notice', at:x.at, title:'Referral '+x.name+' is awaiting approval', sub:x.designation+' · '+x.brand+' · '+x.location, pill:'Pending', pc:'open'});
     else items.push({kind:'update', at:x.decidedAt||x.at, title:'Referral '+x.name+' was '+x.status.toLowerCase(), sub:x.designation+' · '+x.brand+' · '+x.location, pill:x.status, pc:x.status==='Approved'?'closed':'over'});
   });
+  (ui.slipNew||[]).forEach(function(n){ items.push({kind:'update', at:Date.parse(n.on)||Date.now(), title:'Your payslip for '+n.month+' '+n.year+' is ready', sub:'Open Payslips', pill:'New', pc:'closed', go:'payslips'}); });
   return items.sort(function(a,b){ return b.at-a.at; });
 }
 function actBadge(){
@@ -1678,12 +1823,13 @@ function actPaint(){
     return '<button class="tab'+(t[0]===tab?' active':'')+'" data-act-tab="'+t[0]+'">'+t[1]+'<span class="n">'+cnt[t[0]]+'</span></button>'; }).join('');
   var list=tab==='all'?all:all.filter(function(i){ return i.kind===tab; });
   $('actList').innerHTML = list.length ? '<div class="ijp-apps">'+list.map(function(i){
-    return '<div class="trow"'+(i.ticket?' data-ticket="'+esc(i.ticket)+'"':' style="cursor:default"')+'><div><div class="id">'+esc(i.title)+'</div><div class="cat">'+esc(i.sub)+'</div></div><span class="pill '+i.pc+'">'+esc(i.pill)+'</span>'+
+    return '<div class="trow"'+(i.ticket?' data-ticket="'+esc(i.ticket)+'"':i.go?' data-go="'+esc(i.go)+'"':' style="cursor:default"')+'><div><div class="id">'+esc(i.title)+'</div><div class="cat">'+esc(i.sub)+'</div></div><span class="pill '+i.pc+'">'+esc(i.pill)+'</span>'+
       '<div class="meta">'+fmt(i.at)+'</div>'+
       (i.ref ? '<div style="grid-column:1/-1;display:flex;gap:8px;margin-top:8px"><button class="btn" data-rf-do="approve" data-rf-id="'+esc(i.ref.id)+'">Approve</button><button class="btn sec" data-rf-do="reject" data-rf-id="'+esc(i.ref.id)+'">Reject</button></div>' : '')+'</div>'; }).join('')+'</div>'
     : '<div class="empty">'+(tab==='approval'?'Nothing is waiting for your approval.':tab==='update'?'No updates yet.':'You are all caught up.')+'</div>';
   [].forEach.call($('actTabs').querySelectorAll('[data-act-tab]'),function(b){ b.onclick=function(){ ui.actTab=b.dataset.actTab; actPaint(); }; });
   [].forEach.call($('actList').querySelectorAll('[data-ticket]'),function(b){ b.onclick=function(){ go('ticket',{ticketId:b.dataset.ticket}); }; });
+  [].forEach.call($('actList').querySelectorAll('[data-go]'),function(b){ b.onclick=function(){ go(b.dataset.go); }; });
   [].forEach.call($('actList').querySelectorAll('[data-rf-do]'),function(b){ b.onclick=function(){
     [].forEach.call($('actList').querySelectorAll('[data-rf-do]'),function(x){ x.disabled=true; });
     api({action:'decideReferral', session:session(), id:b.dataset.rfId, decision:b.dataset.rfDo}).then(function(r){ toast(r.ok ? 'Referral '+r.referral.status.toLowerCase() : (r.error||'Could not save your decision')); actLoad(); }).catch(function(){ toast('Network problem. Please try again.'); actLoad(); });
@@ -1813,7 +1959,8 @@ function homeHTML(){
       (rpOK() ? '<button class="mcard" data-go="reports"><div class="ic">'+ICON_ATS+'</div><div><div class="t">Reports</div><div class="s">Helpdesk, referrals, recruitment, letters</div></div></button>' : '')+
       (atsOK() ? '<button class="mcard" data-go="ats"><div class="ic">'+ICON_ATS+'</div><div><div class="t">Recruitment</div><div class="s">Jobs, candidates, interviews</div></div></button>' : '')+
       (canOffer(me) && !impState() ? '<button class="mcard" data-go="offergen"><div class="ic">'+ICON_OFFER+'</div><div><div class="t">Generate Letters</div><div class="s">Create and email letters</div></div></button>' : '')+
-      (isNaps(me) ? '<button class="mcard" data-go="payslips"><div class="ic">'+ICON_SLIP+'</div><div><div class="t">Payslips</div><div class="s">Monthly payslips & stipend slips</div></div></button>' : '')+
+      (me.PayrollAccess && !impState() ? '<button class="mcard" data-go="payroll"><div class="ic">'+ICON_SLIP+'</div><div><div class="t">Payroll</div><div class="s">Generate payslips for your company</div></div></button>' : '')+
+      (isNaps(me) ? '<button class="mcard" data-go="payslips">'+((ui.slipNew||[]).length?'<span class="badge">'+ui.slipNew.length+'</span>':'')+'<div class="ic">'+ICON_SLIP+'</div><div><div class="t">Payslips</div><div class="s">Monthly payslips & stipend slips</div></div></button>' : '')+
 
     '</div>';
 }
@@ -2182,6 +2329,7 @@ function bindView(){
   if(ui.view==='actions'){ actPaint(); actLoad(); }
   if(ui.view==='reports' && rpOK()){ rpPaint(); rpLoad(); }
   if(ui.view==='referral') bindReferral();
+  if(ui.view==='payroll') bindPayroll();
   $('profileBtn').classList.toggle('active', ui.view==='profile');
   $('navHome').classList.toggle('active', ui.view==='home');
   $('navTickets').classList.toggle('active', ui.view==='helpdesk'||ui.view==='ticket'||ui.view==='actions');
