@@ -389,7 +389,7 @@ var EMPLOYEE_MASTER = [];
 // ===================== CONFIG =====================
 // API_URL empty  -> demo mode: PINs are kept in this browser, sample Employee Master in this file.
 // API_URL filled -> Apps Script backend (Code.gs) holds PINs (hashed) and the real Employee Master.
-var CONFIG = { API_URL: 'https://script.google.com/macros/s/AKfycbxG7sgO3u4CIdhKUupFH0FQz-VnL_GU3A29FNsbY7S4W4y8y26xvRbiFWvTGagRb9jb/exec' };
+var CONFIG = { API_URL: 'https://script.google.com/macros/s/AKfycbyMJexBy4fPefTcVxrCYmJ_tj20Iq2P1l1T6RmszFNNftKOSLDQowV8NtlAZzsZjGg8/exec' };
 var LIVE = !!CONFIG.API_URL;
 /* wake the Apps Script backend while the person is still typing their ID, so the first real call is not a cold start */
 if(LIVE){ try{ fetch(CONFIG.API_URL,{mode:'no-cors'}).catch(function(){}); }catch(e){} }
